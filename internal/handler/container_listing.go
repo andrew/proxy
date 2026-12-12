@@ -27,6 +27,8 @@ type listingResult struct {
 
 func (h *ContainerHandler) getListing(ctx context.Context, listing containerListing) listingResult {
 	stream := make(chan listingResult)
+	// Unlike manifests, listings take no fetch lease: each replica fetches a
+	// cold listing once.
 	results := h.manifestFlight.DoChan(listing.ecosystem+"\x00"+listing.key, func() (any, error) {
 		fetchCtx := ctx
 		if h.proxy.acquireMetadataDetachSlot() {
@@ -134,7 +136,7 @@ func (h *ContainerHandler) fetchListing(ctx context.Context, listing containerLi
 		defer func() { _ = resp.Body.Close() }()
 		body, err := h.proxy.ReadMetadata(resp.Body)
 		if err != nil {
-			return listingResult{doc: cached, err: err}
+			return listingResult{doc: cached, err: fmt.Errorf("reading %s: %w", listing.ecosystem, err)}
 		}
 		if listing.ecosystem == containerReferrersCacheEcosystem && !json.Valid(body) {
 			return listingResult{doc: cached, err: errors.New("upstream referrers response is not JSON")}
